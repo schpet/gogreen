@@ -4,6 +4,8 @@
  * Main loop that monitors a GitHub PR and runs Claude Code when checks fail.
  */
 
+import { runLoop } from "./loop.ts";
+
 export interface GoGreenOptions {
   /** PR number or URL to monitor */
   pr?: string;
@@ -26,11 +28,19 @@ export interface GoGreenResult {
 
 /**
  * Main loop that monitors a PR and fixes failing checks.
- * This is a placeholder that will be implemented in a future issue.
  */
 export function runGoGreen(
-  _options: GoGreenOptions,
+  options: GoGreenOptions,
 ): Promise<GoGreenResult> {
-  // TODO: Implement PR monitoring and fix loop
-  return Promise.resolve({ success: true });
+  return runLoop({
+    prRef: options.pr,
+    interval: options.interval,
+    workingDirectory: options.workingDirectory,
+    claudeConfig: {
+      workingDirectory: options.workingDirectory,
+      model: options.model,
+      maxTurns: options.maxTurns,
+      dangerouslySkipPermissions: true,
+    },
+  });
 }
