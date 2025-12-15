@@ -1,0 +1,8 @@
+gates = [
+  "deno fmt --check",
+  "deno lint",
+  "deno test -A",
+]
+
+[vcs]
+command = "jj"
