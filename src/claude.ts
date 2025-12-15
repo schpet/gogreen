@@ -26,7 +26,8 @@ export function runClaudeCode(
   prompt: string,
   config: ClaudeConfig,
 ): Promise<ClaudeResult> {
-  const args = ["--print"];
+  // Skip user config (including hooks) to avoid interference
+  const args = ["--setting-sources", "project", "--print"];
 
   if (config.dangerouslySkipPermissions) {
     args.push("--dangerously-skip-permissions");
