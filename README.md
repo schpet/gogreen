@@ -17,3 +17,5 @@ gh repo clone schpet/gogreen
 cd gogreen
 just install
 ```
+
+prerequisites: deno, just
