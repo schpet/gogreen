@@ -4,7 +4,7 @@
 
 import { buildFixPrompt, type ClaudeConfig, runClaudeCode } from "./claude.ts";
 import { type CheckResult, getFailureLogs, getPrChecks } from "./github.ts";
-import { pushChanges, snapshotChanges } from "./jj.ts";
+import { hasWorkingCopyChanges, pushChanges, snapshotChanges } from "./jj.ts";
 
 export interface LoopConfig {
   /** PR number or URL to monitor */
@@ -59,42 +59,39 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Trigger a fix cycle: run Claude Code to fix failures, then push changes
+ * Trigger a fix cycle: snapshot existing work, run Claude Code to fix failures, push changes
  */
 async function triggerFix(
   failures: CheckResult[],
   config: LoopConfig,
 ): Promise<void> {
-  // Get failure logs for context
+  const cwd = config.workingDirectory;
+
+  // 1. Snapshot existing changes before Claude modifies anything
+  if (await hasWorkingCopyChanges(cwd)) {
+    console.log("📸 Snapshotting existing changes...");
+    await snapshotChanges("snapshot from gogreen", cwd);
+  }
+
+  // 2. Fetch failure details
+  console.log("📋 Fetching CI failure logs...");
   const logs = await getFailureLogs(config.prRef);
 
-  // Build prompt and run Claude Code
+  // 3. Build prompt and run Claude Code
   const prompt = buildFixPrompt(failures, logs);
+  console.log("🤖 Running Claude Code to fix...");
   const result = await runClaudeCode(prompt, config.claudeConfig);
 
   if (!result.success) {
-    console.log(`⚠️ Claude Code exited with code ${result.exitCode}`);
-    return;
+    console.log(`⚠️ Claude Code exited with error: ${result.error}`);
+    // Continue anyway - loop will retry
   }
 
-  // Snapshot and push any changes
-  const snapshotResult = await snapshotChanges(
-    "gogreen: fix CI failures",
-    config.workingDirectory,
-  );
-
-  if (
-    snapshotResult.success &&
-    snapshotResult.message !== "No changes to snapshot"
-  ) {
-    console.log("📸 Snapshotted changes");
-
-    const pushResult = await pushChanges(config.workingDirectory);
-    if (pushResult.success) {
-      console.log("🚀 Pushed changes");
-    } else {
-      console.log(`⚠️ Push failed: ${pushResult.error}`);
-    }
+  // 4. Push changes
+  console.log("📤 Pushing changes...");
+  const pushResult = await pushChanges(cwd);
+  if (!pushResult.success) {
+    console.log(`⚠️ Push failed: ${pushResult.error}`);
   }
 }
 
