@@ -1,8 +1,8 @@
 /**
- * gogreen CLI - PR merge monitor for Claude Code
+ * gogreen CLI - CI monitor for Claude Code
  *
- * Monitors a GitHub PR and uses Claude Code to fix failing checks
- * until the PR is green and mergeable.
+ * Monitors a GitHub branch and uses Claude Code to fix failing checks
+ * until CI is green.
  */
 
 import { Command } from "@cliffy/command";
@@ -12,9 +12,9 @@ const command = new Command()
   .name("gogreen")
   .version("0.1.0")
   .description(
-    "Monitor a GitHub PR and use Claude Code to fix failing checks until mergeable",
+    "Monitor a GitHub branch and use Claude Code to fix failing checks until green",
   )
-  .arguments("[pr:string]")
+  .arguments("<branch:string>")
   .option(
     "-i, --interval <ms:number>",
     "Polling interval in milliseconds",
@@ -26,7 +26,7 @@ const command = new Command()
     "--dangerously-skip-permissions",
     "Skip permission prompts (required for autonomous operation)",
   )
-  .action(async (options, pr?: string) => {
+  .action(async (options, branch: string) => {
     if (!options.dangerouslySkipPermissions) {
       console.error(
         "Error: gogreen requires --dangerously-skip-permissions to run autonomously.",
@@ -35,19 +35,13 @@ const command = new Command()
         "This tool runs Claude Code in a loop and cannot prompt for permissions.",
       );
       console.error(
-        "\nUsage: gogreen [pr] --dangerously-skip-permissions [--interval 5000] [--model sonnet]",
+        "\nUsage: gogreen <branch> --dangerously-skip-permissions [--interval 5000] [--model sonnet]",
       );
       Deno.exit(1);
     }
 
-    console.log("gogreen - PR merge monitor for Claude Code");
-
-    if (pr) {
-      console.log(`Monitoring PR: ${pr}`);
-    } else {
-      console.log("Auto-detecting PR from current branch...");
-    }
-
+    console.log("gogreen - CI monitor for Claude Code");
+    console.log(`Monitoring branch: ${branch}`);
     console.log(`Polling interval: ${options.interval}ms`);
 
     if (options.model) {
@@ -56,7 +50,7 @@ const command = new Command()
 
     try {
       const result = await runGoGreen({
-        pr,
+        branch,
         interval: options.interval,
         model: options.model,
         maxTurns: options.maxTurns,
@@ -68,7 +62,7 @@ const command = new Command()
         Deno.exit(1);
       }
 
-      console.log("PR is green!");
+      console.log("CI is green!");
       Deno.exit(0);
     } catch (error) {
       console.error(`Error: ${error}`);

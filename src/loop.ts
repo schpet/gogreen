@@ -1,14 +1,20 @@
 /**
- * Main polling loop for gogreen - monitors PR CI status and triggers fixes
+ * Main polling loop for gogreen - monitors branch CI status and triggers fixes
  */
 
 import { buildFixPrompt, type ClaudeConfig, runClaudeCode } from "./claude.ts";
 import { type CheckResult, getFailureLogs, getPrChecks } from "./github.ts";
-import { hasWorkingCopyChanges, pushChanges, snapshotChanges } from "./jj.ts";
+import {
+  hasWorkingCopyChanges,
+  pushBookmark,
+  setBookmark,
+  snapshotChanges,
+  verifyBookmarkAncestor,
+} from "./jj.ts";
 
 export interface LoopConfig {
-  /** PR number or URL to monitor */
-  prRef?: string;
+  /** Branch to monitor (also used as jj bookmark) */
+  branch: string;
   /** Polling interval in milliseconds */
   interval: number;
   /** Working directory */
@@ -75,7 +81,7 @@ async function triggerFix(
 
   // 2. Fetch failure details
   console.log("📋 Fetching CI failure logs...");
-  const logs = await getFailureLogs(config.prRef);
+  const logs = await getFailureLogs(config.branch);
 
   // 3. Build prompt and run Claude Code
   const prompt = buildFixPrompt(failures, logs);
@@ -87,34 +93,45 @@ async function triggerFix(
     // Continue anyway - loop will retry
   }
 
-  // 4. Push changes
-  console.log("📤 Pushing changes...");
-  const pushResult = await pushChanges(cwd);
+  // 4. Set bookmark and push
+  // Move bookmark to the commit Claude just made (assuming @ is a new empty change, @- is the commit)
+  console.log(`🔖 Setting bookmark '${config.branch}' to @-...`);
+  const setResult = await setBookmark(config.branch, "@-", cwd);
+  if (!setResult.success) {
+    console.log(`⚠️ Failed to set bookmark: ${setResult.error}`);
+  }
+
+  console.log(`📤 Pushing bookmark '${config.branch}'...`);
+  const pushResult = await pushBookmark(config.branch, cwd);
   if (!pushResult.success) {
     console.log(`⚠️ Push failed: ${pushResult.error}`);
   }
 }
 
 /**
- * Main loop that monitors a PR and fixes failing checks.
+ * Main loop that monitors a branch and fixes failing checks.
  *
- * Polls PR CI status every N seconds:
+ * Polls branch CI status every N seconds:
  * - If passing: exit with success
  * - If pending: wait and poll again
  * - If failing: trigger fix cycle
  */
 export async function runLoop(config: LoopConfig): Promise<LoopResult> {
   console.log("🟢 Starting gogreen loop...");
-  if (config.prRef) {
-    console.log(`📋 Monitoring PR: ${config.prRef}`);
-  } else {
-    console.log("📋 Monitoring current branch's PR");
-  }
+  console.log(`📋 Monitoring branch: ${config.branch}`);
   console.log(`⏱️ Polling interval: ${config.interval / 1000}s`);
+
+  // Verify branch/bookmark ancestry
+  console.log(`🔖 Verifying bookmark '${config.branch}' is an ancestor of current change...`);
+  const ancestorError = await verifyBookmarkAncestor(config.branch, config.workingDirectory);
+  if (ancestorError) {
+    return { success: false, error: ancestorError };
+  }
+  console.log(`✓ Bookmark '${config.branch}' verified`);
 
   while (true) {
     try {
-      const checks = await getPrChecks(config.prRef);
+      const checks = await getPrChecks(config.branch);
 
       if (allPassing(checks)) {
         console.log("✅ CI passing!");

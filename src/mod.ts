@@ -1,14 +1,14 @@
 /**
- * gogreen - PR merge monitor for Claude Code
+ * gogreen - CI monitor for Claude Code
  *
- * Main loop that monitors a GitHub PR and runs Claude Code when checks fail.
+ * Main loop that monitors a GitHub branch and runs Claude Code when checks fail.
  */
 
 import { runLoop } from "./loop.ts";
 
 export interface GoGreenOptions {
-  /** PR number or URL to monitor */
-  pr?: string;
+  /** Branch to monitor (also used as jj bookmark) */
+  branch: string;
   /** Polling interval in milliseconds */
   interval: number;
   /** Claude model to use */
@@ -20,20 +20,20 @@ export interface GoGreenOptions {
 }
 
 export interface GoGreenResult {
-  /** Whether the PR was successfully merged or is mergeable */
+  /** Whether CI is passing */
   success: boolean;
   /** Error message if any */
   error?: string;
 }
 
 /**
- * Main loop that monitors a PR and fixes failing checks.
+ * Main loop that monitors a branch and fixes failing checks.
  */
 export function runGoGreen(
   options: GoGreenOptions,
 ): Promise<GoGreenResult> {
   return runLoop({
-    prRef: options.pr,
+    branch: options.branch,
     interval: options.interval,
     workingDirectory: options.workingDirectory,
     claudeConfig: {
