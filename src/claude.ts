@@ -2,6 +2,7 @@
  * Claude Code runner module - execute claude CLI with streaming output
  */
 
+import { bold, cyan, dim, green, red, yellow } from "@std/fmt/colors";
 import type { CheckResult } from "./github.ts";
 
 export interface ClaudeConfig {
@@ -169,7 +170,9 @@ function displayStreamEvent(event: Record<string, unknown>): void {
             const name = block.name as string;
             const input = block.input as Record<string, unknown> | undefined;
             const toolArg = getToolArg(name, input);
-            console.log(`\n[tool] ${name}(${toolArg})`);
+            const coloredName = getToolColor(name);
+            const argDisplay = toolArg ? dim(` ${toolArg}`) : "";
+            console.log(`\n${bold(cyan("▶"))} ${coloredName}${argDisplay}`);
           }
         }
       }
@@ -180,14 +183,36 @@ function displayStreamEvent(event: Record<string, unknown>): void {
       break;
     case "result":
       if (subtype === "success") {
-        console.log("\n[Done]");
+        console.log(`\n${bold(green("✓"))} ${green("Done")}`);
       } else if (subtype === "error") {
-        console.log(`\n[Error: ${event.error}]`);
+        const errorMsg = event.error as string || "Unknown error";
+        console.log(`\n${bold(red("✗"))} ${red(`Error: ${errorMsg}`)}`);
       }
       break;
     case "system":
       // Skip system events
       break;
+  }
+}
+
+/**
+ * Get colored tool name based on tool type
+ */
+function getToolColor(toolName: string): string {
+  switch (toolName) {
+    case "Read":
+    case "Glob":
+    case "Grep":
+      return cyan(toolName);
+    case "Edit":
+    case "Write":
+      return yellow(toolName);
+    case "Bash":
+      return bold(yellow(toolName));
+    case "TodoWrite":
+      return dim(toolName);
+    default:
+      return toolName;
   }
 }
 
